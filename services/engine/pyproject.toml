@@ -17,7 +17,7 @@ dev = [
   "black>=24.4.2",
   "pytest>=8.2.2",
   "pytest-asyncio>=0.23.7",
-  "ruff>=0.5.0"
+  "ruff==0.15.18"
 ]
 
 [tool.pytest.ini_options]
