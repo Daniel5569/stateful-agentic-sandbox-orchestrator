@@ -159,7 +159,7 @@ export default function Home() {
           </pre>
 
           <ul className="guardrailList">
-            {(riskFlags.length ? riskFlags : ["network disabled", "write paths constrained", "worker retry visible"]).map(
+            {(riskFlags.length ? riskFlags : ["network disabled", "write paths saved, not enforced", "worker retry visible"]).map(
               (item) => (
                 <li key={item}>{item}</li>
               )
