@@ -68,7 +68,7 @@ describe("POST /api/runs", () => {
 
   it("returns 202 when admission accepts the run", async () => {
     vi.mocked(createRun).mockResolvedValueOnce({
-      runId: "run-1",
+      runId: "00000000-0000-4000-8000-000000000001",
       status: "queued",
       policy: { id: "test-policy", digest: "digest", admissionMs: 2, compiled: {} as never }
     });
@@ -76,12 +76,12 @@ describe("POST /api/runs", () => {
     const response = await POST(jsonRequest(validBody));
 
     expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ runId: "run-1", status: "queued" });
+    expect(await response.json()).toMatchObject({ runId: "00000000-0000-4000-8000-000000000001", status: "queued" });
   });
 
   it("returns 422 when policy admission rejects the command", async () => {
     vi.mocked(createRun).mockResolvedValueOnce({
-      runId: "run-2",
+      runId: "00000000-0000-4000-8000-000000000002",
       status: "rejected",
       policy: { id: "test-policy", digest: "digest", admissionMs: 2, compiled: {} as never }
     });
@@ -89,7 +89,7 @@ describe("POST /api/runs", () => {
     const response = await POST(jsonRequest(validBody));
 
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ runId: "run-2", status: "rejected" });
+    expect(await response.json()).toMatchObject({ runId: "00000000-0000-4000-8000-000000000002", status: "rejected" });
   });
 
   it("returns 503 when queue admission fails after persistence", async () => {
