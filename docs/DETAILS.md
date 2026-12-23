@@ -4,7 +4,7 @@ Full technical text. The short version is in the [README](../README.md).
 
 [![CI](https://github.com/Daniel5569/stateful-agentic-sandbox-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniel5569/stateful-agentic-sandbox-orchestrator/actions/workflows/ci.yml)
 
-![Screenshot](screenshot.png)
+![Web page: command form, event timeline and output panel](screenshot.png)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-blue.svg)
