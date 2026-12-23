@@ -8,7 +8,9 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-blue.svg)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue.svg)
 
-Production-shaped portfolio case study for early-stage AI infrastructure teams building terminal-use agents, remote sandboxes, and long-running asynchronous execution systems.
+Portfolio demo of a job queue for running commands sent by an agent: policy check first, execution later, every step recorded.
+
+> **What it is today:** a working pipeline (Next.js → Redis Streams → Python → PostgreSQL) that runs a command as a normal process inside the engine container. **It is not a secure sandbox, and it contains no AI agent.** Of the policy, only the command checks are enforced: `network.allow`, `writable_paths` and `max_seconds` are read and saved, but not applied (the time limit is always 45 seconds). Do not run untrusted code with it.
 
 > **Reviewing this repo?** Clone and run `docker compose up --build -d` — the full stack (Next.js gateway, Python engine, Redis, PostgreSQL) is running in under 2 minutes. Then `curl -X POST http://localhost:3000/api/runs ...` (see [Quick Start](#quick-start)) to submit a run and watch the Python engine process it through Redis Streams. No external accounts required.
 
@@ -21,7 +23,7 @@ None of this is solved by better prompts. It is solved by control-plane architec
 **Specific problems this system addresses:**
 
 - A serverless function times out at 30 seconds; a code agent needs minutes → decouple via Redis Streams, return `202 Accepted` immediately
-- An agent writes to the wrong file and corrupts shared state → delta-based workspace hydration, per-job isolated directories
+- An agent writes to the wrong file and corrupts shared state → delta-based workspace sync, one directory per `workspaceRef` (runs with the same reference share it)
 - A policy check runs after execution, not before → compile YAML policies into deterministic constraint trees at admission time
 - A failed sandbox leaves state in an unknown condition → structured execution events, inspectable after failure, stale messages recovered via XCLAIM
 
@@ -33,7 +35,7 @@ This monorepo demonstrates a split Node.js + Python architecture:
 - **PostgreSQL** persists jobs, policy decisions, sandbox manifests, and execution events.
 - **Docker Compose** runs the full stack locally without leaking secrets.
 
-The project is intentionally built as a public proof of work: it is small enough to inspect, but it contains the same control-plane boundaries used by real agentic infrastructure companies.
+The project is a public work sample, small enough to read end to end.
 
 ## Why This Exists
 
@@ -99,7 +101,7 @@ The gateway never blocks on agent execution. It validates policy, persists an ac
 5. Python worker consumes the job from Redis.
 6. Python computes a workspace delta from the object-storage manifest.
 7. Python hydrates only changed files into the sandbox workspace.
-8. Python runs the sandbox command through a constrained runner.
+8. Python runs the command as a subprocess with a 45-second limit.
 9. Python writes events, timings, risk flags, and final status to PostgreSQL.
 10. Client polls GET /api/runs/:id or observes events from the database/API.
 ```
@@ -157,13 +159,15 @@ Implemented controls:
 - admission policy compilation before queueing,
 - denied command validation,
 - read-only policy evidence persistence,
-- isolated per-job workspace directory,
-- bounded execution timeout,
+- one workspace directory per `workspaceRef`,
+- fixed 45-second execution timeout,
 - structured execution events,
-- Docker network isolation: only the Node gateway exposes a host port,
+- Docker internal network: only the Node gateway exposes a host port, and the engine has no route to the internet,
 - no secrets committed to the repository.
 
-Production extensions:
+Not implemented, needed before any real use:
+
+- applying the policy's network, path and time limits in the engine,
 
 - Bubblewrap profile generation,
 - seccomp/AppArmor policy,
@@ -287,17 +291,17 @@ The repository includes `.github/workflows/ci.yml` with two jobs:
 Redis Streams provide consumer-group semantics and a Pending Entry List (PEL) without an external service. XCLAIM-based recovery is deterministic and testable in CI with a real Redis container. The Stream event schema is an explicit contract that can be replaced by SQS or RabbitMQ behind the same interface without touching the gateway or the engine.
 
 **Why split Node.js gateway + Python engine instead of a single language?**
-Production AI companies running Python ML workloads rarely want to rewrite model-side code in TypeScript. The split enforces an explicit Redis Stream contract rather than a shared-memory assumption, and demonstrates the cross-runtime boundary that most agentic infrastructure teams actually operate. Next.js owns the product surface and admission control; Python owns computational execution.
+The split enforces an explicit Redis Stream contract rather than a shared-memory assumption. Next.js owns the product surface and admission control; Python owns computational execution.
 
 **What happens to failed or orphaned jobs?**
-Failed jobs emit a structured rror execution event to PostgreSQL before the worker exits. Messages that remain in the Redis PENDING state beyond PENDING_MESSAGE_IDLE_MS are reclaimed with XCLAIM and retried up to a configurable limit. After exhausting retries they are written to sandbox-runs-dead-letter for operator inspection — the same pattern used by production stream processors.
+Failed jobs save an `engine.failed` event to PostgreSQL. Messages that stay in the Redis PENDING state beyond `PENDING_MESSAGE_IDLE_MS` are reclaimed with XCLAIM and processed again. There is no retry limit yet. Only messages that cannot be read go to `sandbox-runs-dead-letter`.
 
 **How does delta workspace hydration work?**
-Instead of copying a full base image on every run, the engine computes a content-addressed delta against the previous workspace snapshot. Only changed files are applied. This avoids write amplification in long-running agentic sessions where an agent makes many incremental edits across a workspace it partially owns.
+Instead of copying a full base image on every run, the engine compares file hashes with the workspace left by the previous run and copies only what changed. The object storage is a local folder.
 
 **Why does the UI Submit button not call the live API?**
 The homepage is a policy-preview simulator for reviewers who want to inspect the system without running the stack. Real end-to-end requests go through POST /api/runs (curl examples in Quick Start). The split is explicit in the component: demo state lives in React state; the real API path is in the route handler. Both are inspectable in the same codebase.
 
 **Why is the Python sandbox engine not a hardened isolation boundary?**
-Portable isolation (gVisor, Firecracker, Bubblewrap, Docker namespaces) is infrastructure-provider-dependent. The engine demonstrates the control-plane contract — policy admission, XCLAIM recovery, execution telemetry — rather than a specific isolation backend. Swapping in a production sandbox provider is a one-file change to the engine entrypoint.
+Portable isolation (gVisor, Firecracker, Bubblewrap, Docker namespaces) is infrastructure-provider-dependent. The engine demonstrates the control-plane contract — policy admission, XCLAIM recovery, execution telemetry — rather than a specific isolation backend. The place to plug in a real provider is `sandbox_runner.py`; no provider has been tried yet.
 
